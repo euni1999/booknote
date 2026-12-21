@@ -19,7 +19,6 @@
    ===================================================================== */
 const CONFIG = {
   // 1) 카카오 REST API 키 (도서 검색·표지)
-  // 1) 카카오 REST API 키 (도서 검색·표지)
   KAKAO_REST_KEY: "c650a8dc0208d32c47733f8a94b6996a",
   // 2) Firebase 웹 앱 설정 (휴대폰·PC 동기화). 비워 두면 이 기기에만 저장됩니다.
   FIREBASE: {
@@ -27,8 +26,11 @@ const CONFIG = {
     authDomain: "booknote-7a582.firebaseapp.com",
     projectId: "booknote-7a582",
     appId: "1:1365967906:web:9e7d7e6d42df1358d6f67b"
-  }
+  },
+  // 3) AI 줄거리 요약 주소 (Cloudflare Worker 주소, README 7단계). 비워 두면 AI 요약 버튼이 꺼집니다.
+  AI_PROXY_URL: ''https://booknote-ai.euni199997.workers.dev"
 };
+/* 값마다 앞뒤를 같은 따옴표 한 쌍으로 감싸고, 줄 끝 쉼표를 지켜 주세요. 예) apiKey: "AIza...", */
 </script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1020);--card:light-dark(#f3f4f8,#181c2e);--line:light-dark(#e2e4ec,#2a2f47);--ink:light-dark(#141726,#eef0f8);--mute:light-dark(#5d6275,#a3a8bf);--brand:light-dark(#1f3fbf,#2846c9);--acc:#ff6b2c}
@@ -152,6 +154,10 @@ nav .add{background:var(--acc);color:#fff;border-radius:14px;font-weight:700}
 <script>
 {
 const FB_VER='10.12.2';
+/* 설정 블록에 문법 오류가 있으면 CONFIG가 만들어지지 않음 → 안내 띠를 띄우고 키 없이 동작 */
+const CFG_OK=typeof CONFIG!=='undefined';
+const CFG=Object.assign({KAKAO_REST_KEY:'',AI_PROXY_URL:''},CFG_OK?CONFIG:{});CFG.FIREBASE=Object.assign({apiKey:''},CFG.FIREBASE||{});
+if(!CFG_OK)document.addEventListener('DOMContentLoaded',()=>document.body.insertAdjacentHTML('afterbegin','<div style="background:#b91c1c;color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;font-size:14px;font-weight:700">index.html 맨 위 설정(CONFIG) 부분에 문법 오류가 있습니다. 값마다 따옴표가 한 쌍인지, 줄 끝 쉼표가 맞는지 확인해 주세요. 지금은 검색·동기화 없이 이 기기에만 저장됩니다.</div>'));
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -191,10 +197,10 @@ function setMode(m){mode=m;loaded=true;$('#mode').textContent=m==='db'?'동기�
 
 const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)});
 async function boot(){
-  if(!CONFIG.FIREBASE.apiKey){localLoad();setMode('local');return}
+  if(!CFG.FIREBASE.apiKey){localLoad();setMode('local');return}
   try{
     for(const m of['app','auth','firestore'])await loadScript(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-${m}-compat.js`);
-    firebase.initializeApp(CONFIG.FIREBASE);auth=firebase.auth();fs=firebase.firestore();
+    firebase.initializeApp(CFG.FIREBASE);auth=firebase.auth();fs=firebase.firestore();
     try{await fs.enablePersistence({synchronizeTabs:true})}catch(e){}
     auth.getRedirectResult().catch(err=>{setTimeout(()=>{const m=$('#lMsg');if(m)m.textContent=AUTHMSG[err.code]||('구글 로그인 오류: '+(err.code||err.message))},300)});
     auth.onAuthStateChanged(u=>{unsubs.forEach(f=>f());unsubs=[];user=u;books=new Map();
@@ -232,9 +238,9 @@ function header(){const n=doneIn(year()).length,g=settings.goal||0;
 function render(){header();document.querySelectorAll('nav [data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===ui.tab));
   const v=$('#view');if(!loaded){v.innerHTML='<p class="empty">서재를 불러오는 중입니다…</p>';return}
   if(mode==='login'){if(!$('#lEmail'))v.innerHTML=loginView();return}
-  const keep=document.activeElement?.id==='q'?$('#q').selectionStart:null;
-  v.innerHTML=ui.tab==='shelf'?shelf():ui.tab==='cal'?calendar():stats();
-  if(keep!==null){const q=$('#q');q.focus();q.setSelectionRange(keep,keep)}}
+  /* 검색창에 입력 중이면 검색창은 그대로 두고 목록만 갱신(한글 조합 유지) */
+  if(ui.tab==='shelf'&&document.activeElement?.id==='q'&&$('#shelfList')){$('#shelfList').innerHTML=shelfList();return}
+  v.innerHTML=ui.tab==='shelf'?shelf():ui.tab==='cal'?calendar():stats()}
 
 /* ---------- 로그인 ---------- */
 function loginView(){return `<div class="login"><h2>로그인</h2><p class="mute sm">같은 계정으로 휴대폰과 PC에서 로그인하면 기록이 동기화됩니다.</p>
@@ -266,16 +272,17 @@ async function doAuth(signup){const e=$('#lEmail').value.trim(),p=$('#lPw').valu
 function shelf(){const all=[...books.values()];
   if(!all.length)return `<div class="empty"><h2 style="font-size:22px;color:var(--ink);margin-bottom:8px">첫 책을 꽂아 보세요</h2><p>제목이나 저자 일부만 입력하면 표지와 함께 책을 찾아 드립니다.</p><button class="acc" data-act="new">책 추가</button></div>`;
   const tags=[...new Set(all.flatMap(b=>b.tags||[]))].sort();
-  const q=ui.q.trim().toLowerCase();
-  const list=all.filter(b=>(ui.filter==='all'||b.status===ui.filter)&&(!ui.tag||(b.tags||[]).includes(ui.tag))&&(!q||[b.title,b.author,b.publisher,b.genre].join(' ').toLowerCase().includes(q)))
-    .sort((a,b)=>(a.status==='reading'?0:1)-(b.status==='reading'?0:1)||(b.updated||0)-(a.updated||0));
   const cnt=s=>all.filter(b=>b.status===s).length;
-  return `<input id="q" type="search" placeholder="내 서재에서 검색" value="${esc(ui.q)}" style="margin-bottom:12px">
+  return `<input id="q" type="search" placeholder="내 서재에서 검색" value="${esc(ui.q)}" autocomplete="off" style="margin-bottom:12px">
   <div class="bar">${[['all','전체 '+all.length],['reading','읽는 중 '+cnt('reading')],['done','완독 '+cnt('done')],['want','읽고 싶은 '+cnt('want')]].map(([k,l])=>`<button class="chip ${ui.filter===k?'on':''}" data-filter="${k}">${l}</button>`).join('')}</div>
   ${tags.length?`<div class="bar">${tags.map(t=>`<button class="chip ${ui.tag===t?'on':''}" data-tag="${esc(t)}">#${esc(t)}</button>`).join('')}</div>`:''}
-  ${list.length?`<div class="shelf">${list.map(b=>`<button class="bk" data-open="${esc(b.id)}" aria-label="${esc(b.title)}">${cover(b)}
+  <div id="shelfList">${shelfList()}</div>`}
+function shelfList(){const all=[...books.values()],q=ui.q.trim().toLowerCase();
+  const list=all.filter(b=>(ui.filter==='all'||b.status===ui.filter)&&(!ui.tag||(b.tags||[]).includes(ui.tag))&&(!q||[b.title,b.author,b.publisher,b.genre].join(' ').toLowerCase().includes(q)))
+    .sort((a,b)=>(a.status==='reading'?0:1)-(b.status==='reading'?0:1)||(b.updated||0)-(a.updated||0));
+  return list.length?`<div class="shelf">${list.map(b=>`<button class="bk" data-open="${esc(b.id)}" aria-label="${esc(b.title)}">${cover(b)}
     <div class="m"><span>${ST[b.status]||''}</span><span>${b.status==='done'?(b.rating?'★'+b.rating:''):pct(b)+'%'}</span></div>
-    ${b.status==='reading'?`<div class="pg"><i style="width:${pct(b)}%"></i></div>`:''}</button>`).join('')}</div>`:'<p class="empty">조건에 맞는 책이 없습니다.</p>'}`}
+    ${b.status==='reading'?`<div class="pg"><i style="width:${pct(b)}%"></i></div>`:''}</button>`).join('')}</div>`:'<p class="empty">조건에 맞는 책이 없습니다.</p>'}
 
 /* ---------- 달력 ---------- */
 function calendar(){const base0=ui.month?new Date(ui.month+'-01T00:00'):new Date();const y=base0.getFullYear(),m=base0.getMonth();
@@ -310,7 +317,7 @@ function stats(){const y=year(),all=[...books.values()],dn=doneIn(y);
    <label class="btn" for="impFile" style="width:100%;justify-content:center;margin-top:8px;background:var(--card);color:var(--ink)">엑셀에서 가져오기</label><input id="impFile" type="file" accept=".xlsx" hidden>
    <p class="sm mute">시트 구성: 책목록, 밑줄문장, 노트, 독서기록. 이전 책장노트에서 내보낸 파일도 그대로 가져올 수 있고, 이미 있는 책(같은 제목·저자)은 건너뜁니다.</p></div>
   <div class="sec"><h2>계정</h2>${mode==='db'?`<p class="sm">${esc(user?.email||'')} 계정(${(user?.providerData||[]).some(p=>p.providerId==='google.com')?'구글':'이메일'} 로그인)으로 동기화 중</p><button data-act="logout">로그아웃</button>`:'<p class="sm mute">Firebase가 설정되지 않아 이 기기에만 저장됩니다. README의 Firebase 설정을 마치면 휴대폰과 PC에서 함께 쓸 수 있습니다.</p>'}
-   ${CONFIG.KAKAO_REST_KEY?'':'<p class="sm" style="color:var(--acc)">카카오 API 키가 없어 도서 검색이 꺼져 있습니다.</p>'}</div>`}
+   ${CFG.KAKAO_REST_KEY?'':'<p class="sm" style="color:var(--acc)">카카오 API 키가 없어 도서 검색이 꺼져 있습니다.</p>'}</div>`}
 
 /* ---------- 패널 ---------- */
 function openPanel(id){ui.open=id;$('#panel').classList.add('on');document.body.style.overflow='hidden';renderPanel();$('#panel').scrollTop=0;if(id==='new')setTimeout(()=>$('#sq')?.focus(),50)}
@@ -330,7 +337,8 @@ function renderPanel(){const p=$('#panel');if(!ui.open)return;
      ${coverBlock(b,'n_',true)}
      ${infoFields(b,'n_')}
      <label>상태<select data-f="status" id="n_status">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${b.status===k?'selected':''}>${v}</option>`).join('')}</select></label>
-     <label>책 소개<textarea data-f="summary" id="n_summary" rows="6">${esc(b.summary||'')}</textarea></label>
+     <label>책 소개·줄거리<textarea data-f="summary" id="n_summary" rows="7">${esc(b.summary||'')}</textarea></label>
+     ${sumTools()}
      ${srcList(b)}</div>`;return}
   const b=books.get(ui.open);if(!b){closePanel();return}
   p.innerHTML=`<div class="pbar"><div class="wrap"><button data-act="close" aria-label="뒤로">←</button><h2>${esc(b.title)}</h2><button data-act="del">삭제</button></div></div>
@@ -346,10 +354,11 @@ function renderPanel(){const p=$('#panel');if(!ui.open)return;
    <div class="sec"><h2>평점과 서평</h2>
     <div class="stars">${[1,2,3,4,5].map(n=>`<button class="${(b.rating||0)>=n?'on':''}" data-rate="${n}" aria-label="${n}점">★</button>`).join('')}</div>
     <textarea data-f="review" placeholder="다 읽고 난 생각을 남겨 보세요">${esc(b.review||'')}</textarea></div>
-   <div class="sec"><h2>책 소개</h2>
-    <textarea data-f="summary" rows="6">${esc(b.summary||'')}</textarea>
-    <div class="row" style="margin-top:8px"><button data-act="refill" id="refillBtn">카카오에서 다시 가져오기</button></div>
-    <p class="sm mute">비어 있는 항목과 표지만 채우고, 책 소개가 비어 있을 때만 소개를 넣습니다.</p>${srcList(b)}</div>
+   <div class="sec"><h2>책 소개·줄거리</h2>
+    <textarea data-f="summary" rows="7" id="d_summary">${esc(b.summary||'')}</textarea>
+    ${sumTools()}
+    <div class="row" style="margin-top:8px"><button data-act="refill" id="refillBtn">카카오에서 빈 정보 채우기</button></div>
+    <p class="sm mute">카카오: 비어 있는 서지 항목·표지만 채움. AI 요약: 나무위키 등 웹 자료를 찾아 줄거리를 5~7문장으로 새로 정리.</p>${srcList(b)}</div>
    <div class="sec"><h2>밑줄 문장 <span class="mute sm">${(b.quotes||[]).length}</span></h2>
     ${(b.quotes||[]).map(q=>`<div class="item q"><p>${esc(q.text)}</p><span class="sm mute">${q.page?esc(q.page)+'쪽 · ':''}${esc(q.date)}</span><button class="x" data-delq="${esc(q.id)}" aria-label="문장 삭제">×</button></div>`).join('')}
     <div class="row"><label style="flex:0 0 90px;margin:0">쪽<input id="qPage" type="number" inputmode="numeric"></label><label style="margin:0">문장<textarea id="qText" rows="2" style="min-height:44px"></textarea></label></div>
@@ -369,8 +378,8 @@ function kakaoMap(d){const isbns=String(d.isbn||'').split(' ').filter(Boolean);
     publisher:String(d.publisher||''),year:String(d.datetime||'').slice(0,4),isbn:isbns.find(x=>x.length===13)||isbns[0]||'',
     coverUrl:String(d.thumbnail||''),summary:String(d.contents||''),link:String(d.url||'')}}
 async function kakao(query,target){
-  if(!CONFIG.KAKAO_REST_KEY)throw new Error('카카오 API 키가 설정되지 않았습니다(README 참고)');
-  const r=await fetch(`https://dapi.kakao.com/v3/search/book?size=15${target?'&target='+target:''}&query=${encodeURIComponent(query)}`,{headers:{Authorization:'KakaoAK '+CONFIG.KAKAO_REST_KEY}});
+  if(!CFG.KAKAO_REST_KEY)throw new Error('카카오 API 키가 설정되지 않았습니다(README 참고)');
+  const r=await fetch(`https://dapi.kakao.com/v3/search/book?size=15${target?'&target='+target:''}&query=${encodeURIComponent(query)}`,{headers:{Authorization:'KakaoAK '+CFG.KAKAO_REST_KEY}});
   if(!r.ok)throw new Error(r.status===401||r.status===403?'카카오 API 키를 확인해 주세요':'검색 오류 ('+r.status+')');
   return ((await r.json()).documents||[]).map(kakaoMap).filter(c=>c.title)}
 function candHtml(){if(searching&&!cands)return '<p class="sm mute" style="margin:8px 0 0">검색 중…</p>';
@@ -394,7 +403,33 @@ async function refill(b){const btn=$('#refillBtn');btn.disabled=true;btn.textCon
     for(const k of['author','publisher','year','isbn','coverUrl'])if(!b[k]&&c[k])b[k]=c[k];
     if(!b.summary&&c.summary)b.summary=c.summary;if(c.link&&!(b.sources||[]).length)b.sources=[{title:'다음 책 정보에서 자세히 보기',url:c.link}];
     saveBook(b,{panel:true});toast('비어 있던 정보를 채웠습니다')}
-  catch(e){toast(e.message)}finally{const bb=$('#refillBtn');if(bb){bb.disabled=false;bb.textContent='카카오에서 다시 가져오기'}}}
+  catch(e){toast(e.message)}finally{const bb=$('#refillBtn');if(bb){bb.disabled=false;bb.textContent='카카오에서 빈 정보 채우기'}}}
+
+/* ---------- 줄거리: 나무위키 링크 · AI 요약 ---------- */
+function sumTools(){return `<div class="row" style="margin-top:8px">
+  <button class="acc" data-act="ai" id="aiBtn"${CFG.AI_PROXY_URL?'':' disabled title="README 7단계 설정 필요"'}>AI 줄거리 요약</button>
+  <button data-act="namu">나무위키에서 보기 ↗</button></div>
+  ${CFG.AI_PROXY_URL?'':'<p class="sm mute" style="margin:6px 0 0">AI 요약은 README 7단계(Cloudflare·Gemini) 설정 후 켜집니다.</p>'}`}
+const curBook=()=>ui.open==='new'?draft:books.get(ui.open);
+function openNamu(){const b=curBook();const t=(b&&b.title||'').trim();if(!t){toast('제목을 먼저 입력해 주세요');return}
+  const url='https://namu.wiki/Search?q='+encodeURIComponent(t);
+  const w=window.open(url,'_blank','noopener');if(!w)location.href=url}
+async function aiSummary(btn){const b=curBook();if(!b)return;
+  if(!CFG.AI_PROXY_URL){toast('AI 요약 주소가 설정되지 않았습니다 (README 7단계)');return}
+  if(!(b.title||'').trim()){toast('제목을 먼저 입력해 주세요');return}
+  if((b.summary||'').trim()&&!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='기존 내용을 바꿉니다 · 한 번 더 누르기';
+    setTimeout(()=>{if(btn.isConnected&&btn.dataset.sure){delete btn.dataset.sure;btn.textContent='AI 줄거리 요약'}},4000);return}
+  delete btn.dataset.sure;btn.disabled=true;btn.textContent='요약 중… (10~20초)';
+  try{const r=await fetch(CFG.AI_PROXY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:b.title,author:b.author||'',isbn:b.isbn||''})});
+    const d=await r.json().catch(()=>({}));if(!r.ok||d.error)throw new Error(d.error||('요약 서버 오류 ('+r.status+')'));
+    const s=String(d.summary||'').trim();if(!s||s.startsWith('정보를 찾지 못했습니다')){toast('이 책의 줄거리 정보를 찾지 못했습니다');return}
+    b.summary=s;
+    const keep=(b.sources||[]).filter(x=>/다음 책/.test(x.title||'')),seen=new Set(keep.map(x=>x.url));
+    const add=(Array.isArray(d.sources)?d.sources:[]).map(x=>({title:'AI 요약 출처: '+String(x.title||'웹 문서'),url:String(x.url||'')})).filter(x=>/^https:\/\//.test(x.url)&&!seen.has(x.url));
+    b.sources=[...keep,...add].slice(0,7);
+    if(ui.open==='new')renderPanel();else saveBook(b,{panel:true});toast('AI가 줄거리를 정리했습니다. 확인 후 고쳐 주세요')}
+  catch(e){toast(e.message==='Failed to fetch'?'요약 서버에 연결하지 못했습니다. AI_PROXY_URL과 Worker 설정을 확인해 주세요':e.message)}
+  finally{const bb=$('#aiBtn');if(bb){bb.disabled=false;bb.textContent='AI 줄거리 요약'}}}
 
 /* ---------- 엑셀 ---------- */
 function exportXlsx(){if(!window.XLSX){toast('엑셀 모듈을 불러오는 중입니다. 잠시 후 다시 눌러 주세요');return}
@@ -443,6 +478,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
    case'login':doAuth(false);break;
    case'signup':doAuth(true);break;
    case'google':googleLogin();break;
+   case'ai':aiSummary(t);break;
+   case'namu':openNamu();break;
    case'logout':auth&&auth.signOut();break;
    case'rmcover':{const o=ui.open==='new'?draft:b;if(!o)break;o.coverData='';if(ui.open==='new')renderPanel();else saveBook(o,{panel:true});break}
    case'refill':if(b)refill(b);break;
@@ -457,7 +494,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
    case'addn':{const tx=$('#nText').value.trim();if(!tx)break;(b.notes=b.notes||[]).push({id:uid(),text:tx,date:today()});saveBook(b,{panel:true});break}
    case'xlsx':exportXlsx();break}});
 document.addEventListener('input',e=>{const el=e.target;
-  if(el.id==='q'){ui.q=el.value;render();return}
+  if(el.id==='q'){ui.q=el.value;const L=$('#shelfList');if(L)L.innerHTML=shelfList();else render();return}
   if(el.id==='sq'){sQuery=el.value;clearTimeout(sTimer);sTimer=setTimeout(searchBooks,350);return}
   if(el.id==='goal'){settings.goal=Math.max(0,parseInt(el.value)||0);header();clearTimeout(saveSettings.t);saveSettings.t=setTimeout(saveSettings,600);return}
   const f=el.dataset.f;if(!f)return;const b=ui.open==='new'?draft:books.get(ui.open);if(!b)return;
