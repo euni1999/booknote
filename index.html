@@ -28,8 +28,7 @@ const CONFIG = {
     appId: "1:1365967906:web:9e7d7e6d42df1358d6f67b"
   },
   // 3) AI 줄거리 요약 주소 (Cloudflare Worker 주소, README 7단계). 비워 두면 AI 요약 버튼이 꺼집니다.
-  AI_PROXY_URL: "https://booknote-ai.euni199997.workers.dev"
-};
+  AI_PROXY_URL: "https://booknote-ai.euni199997.workers.dev"};
 /* 값마다 앞뒤를 같은 따옴표 한 쌍으로 감싸고, 줄 끝 쉼표를 지켜 주세요. 예) apiKey: "AIza...", */
 </script>
 <style>
@@ -72,6 +71,22 @@ body.ach-mode header{display:none}
 .au span:first-child{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .au i{display:block;height:12px;background:var(--brand);border-radius:6px;min-width:3px}
 .au em{font-style:normal;font-size:13px;color:var(--mute);white-space:nowrap}
+.ach::before{height:clamp(240px,48vw,290px)!important}
+.ach-sum{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.ach-sum span{background:#2a2a30;color:#e8e8ee;border-radius:99px;padding:6px 12px;font-size:14px;font-weight:500}
+.bdg{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:14px;padding-top:22px}
+.bd{--c:light-dark(#c9ccd6,#454857);background:light-dark(#fff,#24242b);border-radius:20px;padding:16px 14px 14px;box-shadow:0 6px 18px rgba(10,12,30,.10)}
+.md{width:56px;height:56px;border-radius:50%;background:var(--c);display:grid;place-items:center;position:relative;box-shadow:inset 0 -4px 0 rgba(0,0,0,.16)}
+.md svg{width:28px;height:28px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.md span{position:absolute;bottom:-6px;right:-14px;background:var(--ink);color:var(--bg);font-size:11px;font-weight:800;padding:1px 7px;border-radius:99px}
+.bd b{display:block;margin-top:14px;font-size:15px}
+.bd .v{margin:2px 0 8px;font-size:24px;font-weight:900;line-height:1.1}.bd .v em{font-style:normal;font-size:14px;font-weight:700;margin-left:2px}
+.bd.off .v{color:var(--mute)}
+.pg2{height:6px;background:var(--line);border-radius:6px;overflow:hidden}.pg2 i{display:block;height:100%;background:var(--c)}
+.bd small{display:block;font-size:12px;color:var(--mute);margin-top:6px;line-height:1.4}
+.tiers{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}.tiers span{font-size:11px;font-weight:700;padding:2px 6px;border-radius:6px;background:var(--line);color:var(--mute)}.tiers span.on{color:#fff}
+.sortbar select{width:auto;min-height:36px;border-radius:99px;padding:0 12px;font-size:14px;background:var(--card);border:0}
+.sr{display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px;font-size:12px;color:var(--mute)}
+.st5{display:flex;gap:1px}.st5 svg{width:12px;height:12px;display:block}
 </style>
 </head>
 <body>
@@ -284,28 +299,56 @@ function render(){header();document.querySelectorAll('nav [data-tab]').forEach(b
   if(mode==='login'){if(!$('#lEmail'))v.innerHTML=loginView();return}
   /* 검색창에 입력 중이면 검색창은 그대로 두고 목록만 갱신(한글 조합 유지) */
   if(ui.tab==='shelf'&&document.activeElement?.id==='q'&&$('#shelfList')){$('#shelfList').innerHTML=shelfList();return}
-  if(ui.tab==='ach'&&document.activeElement?.id==='aq'&&$('#achList')){$('#achList').innerHTML=achList();return}
   document.body.classList.toggle('ach-mode',ui.tab==='ach');
   v.innerHTML=ui.tab==='shelf'?shelf():ui.tab==='cal'?calendar():ui.tab==='ach'?achView():stats()}
 
-/* ---------- 업적 ---------- */
+/* ---------- 업적(배지) ---------- */
 const STAR=on=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z" fill="${on?'#f5b301':'none'}" stroke="#f5b301" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
-function achItems(){const last={},cnt={};for(const c of completions()){const id=c.b.id;cnt[id]=(cnt[id]||0)+1;if(!last[id]||c.date>last[id])last[id]=c.date}
-  return Object.keys(last).map(id=>({b:books.get(id),date:last[id],n:cnt[id]})).filter(x=>x.b)}
-function achView(){const it=achItems(),total=it.reduce((s,x)=>s+x.n,0);
-  return `<div class="ach"><div class="ach-top"><div><h1>업적</h1><p>${it.length}권의 책을 다 읽으셨어요!${total>it.length?` <span style="opacity:.75">(재독 포함 ${total}회)</span>`:''}</p></div>
-   <button data-act="achfind" aria-label="업적에서 검색"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg></button></div>
-   ${ui.achFind?`<input id="aq" type="search" placeholder="제목·저자 검색" value="${esc(ui.achQ)}" autocomplete="off">`:''}
-   <div class="ach-ctl"><button data-act="achorder" aria-label="정렬 방향 바꾸기">${ui.achAsc?'↑ 오래된 순':'↓ 최신·높은 순'}</button>
-    <select id="achSort" aria-label="정렬 기준">${[['date','완독 날짜'],['rating','평점'],['title','제목'],['round','회독 수'],['author','작가']].map(([k,v])=>`<option value="${k}" ${ui.achSort===k?'selected':''}>${v}</option>`).join('')}</select></div>
-   <div id="achList">${achList()}</div></div>`}
-function achList(){const q=ui.achQ.trim().toLowerCase();let it=achItems().filter(x=>!q||[x.b.title,x.b.author].join(' ').toLowerCase().includes(q));
-  const k=ui.achSort,cmp={date:(a,b)=>a.date.localeCompare(b.date),rating:(a,b)=>(a.b.rating||0)-(b.b.rating||0)||a.date.localeCompare(b.date),title:(a,b)=>b.b.title.localeCompare(a.b.title,'ko'),round:(a,b)=>a.n-b.n||a.date.localeCompare(b.date),author:(a,b)=>authorKey(b.b.author).localeCompare(authorKey(a.b.author),'ko')||a.date.localeCompare(b.date)}[k];
-  it.sort(cmp);if(!ui.achAsc)it.reverse();
-  if(!it.length)return `<p class="empty" style="color:#c9c9d1">${q?'검색 결과가 없습니다.':'완독한 책이 여기에 모입니다. 첫 완독에 도전해 보세요.'}</p>`;
-  return `<div class="acg">${it.map(x=>`<button class="ac" data-open="${esc(x.b.id)}" aria-label="${esc(x.b.title)}, 평점 ${x.b.rating||0}점">
-    <div class="cv">${cover(x.b)}</div><span class="st">${[1,2,3,4,5].map(n=>STAR((x.b.rating||0)>=n)).join('')}</span>
-    <b>${esc(x.b.title)}</b><small>${esc(x.date.replace(/-/g,'.'))}${x.n>1?` · ${x.n}회독`:''}</small></button>`).join('')}</div>`}
+const lastDone=b=>[...(b.reads||[]).map(r=>r.end),b.status==='done'?b.end:''].filter(Boolean).sort().pop()||'';
+const TIER=['#b9875a','#8f9bab','#d9a21f','#2fa9bf','#8b6be8','#e0457f'];
+const BICON={book:'M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z',flame:'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 1 1 2 2 3 3 0-2 0-4 0-6z',pages:'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7',cal:'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',pen:'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3',compass:'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM15.5 8.5l-2 5-5 2 2-5z',repeat:'M4 9h13l-3-3M20 15H7l3 3',quote:'M5 17c2-1 3-3 3-6H5V7h5v4c0 4-2 7-5 8zM14 17c2-1 3-3 3-6h-3V7h5v4c0 4-2 7-5 8z',note:'M5 4h14v12l-4 4H5zM15 20v-4h4M8 9h8M8 13h5',star:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',lib:'M3 21h18M5 21V10M9 21V10M15 21V10M19 21V10M2 10l10-6 10 6z',flag:'M5 21V4M5 4h11l-2 4 2 4H5'};
+const fmtN=n=>Number(n).toLocaleString('ko-KR');
+const shortN=n=>n>=10000?(n/10000)+'만':n>=1000?(n/1000)+'천':String(n);
+function badgeData(){const B=[...books.values()],C=completions();
+  const first={};for(const c of C)if(!first[c.b.id]||c.date<first[c.b.id])first[c.b.id]=c.date;
+  const firstDates=Object.values(first).sort(),uniq=firstDates.length;
+  let pages=0;const days=new Set();for(const b of B)for(const l of b.logs||[]){pages+=Math.max(0,(l.to||0)-(l.from||0));if(l.date)days.add(l.date)}
+  C.forEach(c=>days.add(c.date));
+  const ds=[...days].sort();let best=0,run=0,prev=null;for(const d of ds){const t=Date.parse(d)/864e5;run=(prev!==null&&t-prev===1)?run+1:1;best=Math.max(best,run);prev=t}
+  let cur=0,tt=Date.parse(today())/864e5;if(!days.has(today()))tt-=1;while(days.has(new Date(tt*864e5).toISOString().slice(0,10))){cur++;tt--}
+  const mon={};C.forEach(c=>{const k=String(c.date).slice(0,7);mon[k]=(mon[k]||0)+1});const monthMax=Math.max(0,...Object.values(mon));
+  const au={};B.forEach(b=>{if(lastDone(b)){const k=authorKey(b.author);if(k)au[k]=(au[k]||0)+1}});const auTop=Object.entries(au).sort((x,y)=>y[1]-x[1])[0]||['',0];
+  const genres=new Set(B.filter(b=>lastDone(b)&&(b.genre||'').trim()).map(b=>b.genre.trim())).size;
+  const per={};C.forEach(c=>per[c.b.id]=(per[c.b.id]||0)+1);const maxRound=Math.max(0,...Object.values(per));
+  const goal=settings.goal||0,yearDone=doneIn(year()).length;
+  return {cur,best,groups:[
+   {name:'완독',unit:'권',v:uniq,t:[1,10,30,50,100,200],icon:'book',desc:'완독한 책 수',dates:firstDates},
+   {name:'연속 독서',unit:'일',v:best,t:[3,7,30,100,365],icon:'flame',desc:`최장 기록 · 현재 ${cur}일째`},
+   {name:'읽은 쪽수',unit:'쪽',v:pages,t:[1000,5000,10000,30000,100000],icon:'pages',desc:'오늘 기록으로 쌓인 쪽수'},
+   {name:'한 달 완독',unit:'권',v:monthMax,t:[3,5,10],icon:'cal',desc:'한 달에 가장 많이 완독한 권수'},
+   {name:'작가 정복',unit:'권',v:auTop[1],t:[3,5,10],icon:'pen',desc:auTop[0]?`${auTop[0]} ${auTop[1]}권 완독`:'한 작가의 책을 여러 권 완독'},
+   {name:'장르 탐험',unit:'개',v:genres,t:[3,5,8,12],icon:'compass',desc:'완독한 책의 장르 수'},
+   {name:'다시 읽기',unit:'회독',v:maxRound,t:[2,3,5],icon:'repeat',desc:'한 책을 가장 많이 완독한 횟수'},
+   {name:'밑줄 수집가',unit:'개',v:B.reduce((x,b)=>x+(b.quotes||[]).length,0),t:[10,50,100,300],icon:'quote',desc:'모은 밑줄 문장'},
+   {name:'생각 기록가',unit:'개',v:B.reduce((x,b)=>x+(b.notes||[]).length,0),t:[10,30,100],icon:'note',desc:'남긴 노트'},
+   {name:'서평가',unit:'편',v:B.filter(b=>(b.review||'').trim()).length,t:[5,20,50],icon:'star',desc:'서평을 남긴 책'},
+   {name:'도서관 단골',unit:'권',v:B.filter(b=>b.own==='borrowed').length,t:[5,20,50],icon:'lib',desc:'대여해서 읽은 책'},
+   {name:`${year()}년 목표`,unit:'권',v:yearDone,t:[goal||24],icon:'flag',desc:goal?`목표 ${goal}권 (통계 탭에서 변경)`:'통계 탭에서 목표를 정해 주세요'}]}}
+function achView(){const d=badgeData();let got=0,all=0;
+  const cards=d.groups.map(g=>{const lv=g.t.filter(x=>g.v>=x).length;got+=lv;all+=g.t.length;
+    const next=g.t.find(x=>g.v<x),prevT=lv?g.t[lv-1]:0,pc=next?Math.max(0,Math.min(100,(g.v-prevT)/(next-prevT)*100)):100,c=lv?TIER[Math.min(lv,TIER.length)-1]:'';
+    const when=g.dates&&lv?g.dates[g.t[lv-1]-1]:'';
+    return `<div class="bd ${lv?'':'off'}" style="${c?`--c:${c}`:''}" role="group" aria-label="${esc(g.name)} ${lv}단계">
+     <div class="md"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${BICON[g.icon]}"/></svg>${lv?`<span>Lv.${lv}</span>`:''}</div>
+     <b>${esc(g.name)}</b><p class="v">${fmtN(g.v)}<em>${esc(g.unit)}</em></p>
+     <div class="pg2"><i style="width:${pc}%"></i></div>
+     <small>${next?`다음 ${fmtN(next)}${esc(g.unit)}까지 ${fmtN(next-g.v)}${esc(g.unit)}`:'최고 단계 달성'}${when?` · ${fmtN(g.t[lv-1])}${esc(g.unit)} 달성 ${when.replace(/-/g,'.')}`:''}</small>
+     <small class="dsc">${esc(g.desc)}</small>
+     <div class="tiers">${g.t.map((x,i)=>`<span class="${g.v>=x?'on':''}" style="${g.v>=x?`background:${TIER[i]}`:''}">${shortN(x)}</span>`).join('')}</div></div>`}).join('');
+  return `<div class="ach"><div class="ach-top"><div><h1>업적</h1><p>배지 ${got} / ${all}단계를 모았어요</p></div></div>
+   <div class="ach-sum"><span>완독 ${fmtN(d.groups[0].v)}권</span><span>연속 독서 ${d.cur}일째</span><span>최장 ${d.best}일</span></div>
+   <div class="bdg">${cards}</div>
+   <p class="sm mute" style="margin-top:14px">연속 독서는 '오늘 기록'이나 완독을 남긴 날을 기준으로 셉니다. 기록이 하루라도 비면 다시 1일부터 시작합니다.</p></div>`}
 
 /* ---------- 로그인 ---------- */
 function loginView(){return `<div class="login"><h2>로그인</h2><p class="mute sm">같은 계정으로 휴대폰과 PC에서 로그인하면 기록이 동기화됩니다.</p>
@@ -341,12 +384,17 @@ function shelf(){const all=[...books.values()];
   return `<input id="q" type="search" placeholder="내 서재에서 검색" value="${esc(ui.q)}" autocomplete="off" style="margin-bottom:12px">
   <div class="bar">${[['all','전체 '+all.length],['reading','읽는 중 '+cnt('reading')],['done','완독 '+cnt('done')],['want','읽고 싶은 '+cnt('want')],['borrowed','대여 중 '+all.filter(b=>b.own==='borrowed'&&!b.returned).length]].map(([k,l])=>`<button class="chip ${ui.filter===k?'on':''}" data-filter="${k}">${l}</button>`).join('')}</div>
   ${tags.length?`<div class="bar">${tags.map(t=>`<button class="chip ${ui.tag===t?'on':''}" data-tag="${esc(t)}">#${esc(t)}</button>`).join('')}</div>`:''}
+  <div class="bar sortbar"><select id="shSort" aria-label="정렬 기준">${[['recent','최근 활동'],['date','완독 날짜'],['rating','평점'],['title','제목'],['round','회독 수'],['author','작가']].map(([k,v])=>`<option value="${k}" ${(ui.sSort||'recent')===k?'selected':''}>${v}</option>`).join('')}</select>
+   <button class="chip" data-act="shorder" aria-label="정렬 방향 바꾸기">${ui.sAsc?'↑ 오름차순':'↓ 내림차순'}</button></div>
   <div id="shelfList">${shelfList()}</div>`}
 function shelfList(){const all=[...books.values()],q=ui.q.trim().toLowerCase();
-  const list=all.filter(b=>(ui.filter==='all'||(ui.filter==='borrowed'?b.own==='borrowed'&&!b.returned:b.status===ui.filter))&&(!ui.tag||(b.tags||[]).includes(ui.tag))&&(!q||[b.title,b.author,b.publisher,b.genre].join(' ').toLowerCase().includes(q)))
-    .sort((a,b)=>(a.status==='reading'?0:1)-(b.status==='reading'?0:1)||(b.updated||0)-(a.updated||0));
+  let list=all.filter(b=>(ui.filter==='all'||(ui.filter==='borrowed'?b.own==='borrowed'&&!b.returned:b.status===ui.filter))&&(!ui.tag||(b.tags||[]).includes(ui.tag))&&(!q||[b.title,b.author,b.publisher,b.genre].join(' ').toLowerCase().includes(q)))
+    .sort({recent:(a,b)=>(a.status==='reading'?1:0)-(b.status==='reading'?1:0)||(a.updated||0)-(b.updated||0),date:(a,b)=>lastDone(a).localeCompare(lastDone(b))||(a.updated||0)-(b.updated||0),
+      rating:(a,b)=>(a.rating||0)-(b.rating||0)||lastDone(a).localeCompare(lastDone(b)),title:(a,b)=>b.title.localeCompare(a.title,'ko'),round:(a,b)=>roundOf(a)-roundOf(b)||lastDone(a).localeCompare(lastDone(b)),
+      author:(a,b)=>authorKey(b.author).localeCompare(authorKey(a.author),'ko')}[ui.sSort||'recent']);if(!ui.sAsc)list.reverse();
   return list.length?`<div class="shelf">${list.map(b=>`<button class="bk" data-open="${esc(b.id)}" aria-label="${esc(b.title)}">${cover(b)}${(x=>x?`<span class="badge ${x.c}">${esc(x.t)}</span>`:'')(dueInfo(b))}
-    <div class="m"><span>${ST[b.status]||''}${roundOf(b)>1?` · ${roundOf(b)}회독`:''}</span><span>${b.status==='done'?(b.rating?'★'+b.rating:''):pct(b)+'%'}</span></div>
+    <div class="m"><span>${ST[b.status]||''}${roundOf(b)>1?` · ${roundOf(b)}회독`:''}</span><span>${b.status==='reading'?pct(b)+'%':''}</span></div>
+    ${(ld=>ld||b.rating?`<div class="sr"><span class="st5" aria-label="평점 ${b.rating||0}점">${[1,2,3,4,5].map(n=>STAR((b.rating||0)>=n)).join('')}</span>${ld?`<span>${ld.slice(2).replace(/-/g,'.')}</span>`:''}</div>`:'')(lastDone(b))}
     ${b.status==='reading'?`<div class="pg"><i style="width:${pct(b)}%"></i></div>`:''}</button>`).join('')}</div>`:'<p class="empty">조건에 맞는 책이 없습니다.</p>'}
 
 /* ---------- 달력 ---------- */
@@ -592,8 +640,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
    case'rmcover':{const o=ui.open==='new'?draft:b;if(!o)break;o.coverData='';if(ui.open==='new')renderPanel();else saveBook(o,{panel:true});break}
    case'refill':if(b)refill(b);break;
    case'genres':fillGenres();break;
-   case'achfind':ui.achFind=!ui.achFind;if(!ui.achFind)ui.achQ='';render();if(ui.achFind)setTimeout(()=>$('#aq')?.focus(),30);break;
-   case'achorder':ui.achAsc=!ui.achAsc;render();break;
+   case'shorder':ui.sAsc=!ui.sAsc;render();break;
    case'allauthors':ui.allAuthors=!ui.allAuthors;render();break;
    case'reread':{if(!b)break;(b.reads=b.reads||[]).push({round:roundOf(b),start:b.start||'',end:b.end||today()});
      b.round=roundOf(b)+1;b.status='reading';b.cur=0;b.start=today();b.end='';saveBook(b,{panel:true});toast(`${b.round}회독을 시작합니다`);break}
@@ -609,8 +656,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
    case'xlsx':exportXlsx();break}});
 document.addEventListener('input',e=>{const el=e.target;
   if(el.id==='q'){ui.q=el.value;const L=$('#shelfList');if(L)L.innerHTML=shelfList();else render();return}
-  if(el.id==='aq'){ui.achQ=el.value;const L=$('#achList');if(L)L.innerHTML=achList();return}
-  if(el.id==='achSort'){ui.achSort=el.value;const L=$('#achList');if(L)L.innerHTML=achList();return}
+  if(el.id==='shSort'){ui.sSort=el.value;const L=$('#shelfList');if(L)L.innerHTML=shelfList();return}
   if(el.id==='sq'){sQuery=el.value;clearTimeout(sTimer);sTimer=setTimeout(searchBooks,350);return}
   if(el.id==='goal'){settings.goal=Math.max(0,parseInt(el.value)||0);header();clearTimeout(saveSettings.t);saveSettings.t=setTimeout(saveSettings,600);return}
   const f=el.dataset.f;if(!f)return;const b=ui.open==='new'?draft:books.get(ui.open);if(!b)return;
